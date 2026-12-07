@@ -1,10 +1,11 @@
 # GRASP Registration Form
-Last reviewed: October 9, 2026
+Last reviewed: October 19, 2026
 
 ## Changes
 
-High-level changes since March 3, 2026, newest first. Dates reflect the commits in [the `main` branch history](https://github.com/eapostol/grasp-registration-form/commits/main/), rather than verified deployment dates. Related fixes are grouped together; earlier entries are retained below.
+High-level changes since March 3, 2026, newest first. The reCAPTCHA entry records the verified rollout; older entries reflect commit dates in [the `main` branch history](https://github.com/eapostol/grasp-registration-form/commits/main/), rather than verified deployment dates. Related fixes are grouped together; earlier entries are retained below.
 
+- **2026-10-19 — Administrator-contact bot protection:** Added a Google reCAPTCHA Enterprise checkbox to the shared Contact Site Administrator modal across ten public pages, with server-side token and hostname verification before email is sent. Local, staging, and production use separate keys and protected configuration outside the website and Git; production settings survive release-directory changes. Corrected the production key from Score to Checkbox, and the maintainer subsequently reported successful production testing. See the [setup and maintenance guide](docs/contact-admin-recaptcha.md) and [change log](CHANGELOG.md).
 - **2026-10-09 — September Parent Manual and signing workflow:** Updated the online and downloadable manual to the approved 33-page September edition, realigned initials and signature fields, and added a Safe Arrival acknowledgement. When the manual revision changes, saved names are retained and the previous encrypted draft is archived on the device, while fresh initials, signature, date, and review are required. Submissions from outdated manual tabs are rejected. Improved zoom and reading-position preservation, added mouse drag-to-pan above 100%, and introduced a dismissible revision notice. Hardened manual page generation to validate complete output and restore previous assets if publication fails.
 - **2026-06-16 — Consistent waitlist printing:** Changed the waitlist preview's Print action to use a server-generated PDF matching the emailed attachment's layout and metadata, with an HTML print fallback if PDF generation fails.
 - **2026-06-15 — Clearer waitlist support information:** Updated the support question and default response, and preserved multiline wording consistently across the online form, preview, print, email, and PDF outputs.
@@ -55,6 +56,7 @@ The system also generates:
 - Basic form state management and success/failure feedback
 - Email confirmation rendering
 - TCPDF PDF attachment rendering for enrollment records
+- reCAPTCHA-protected administrator-contact modal shared by the public pages
 
 ---
 
@@ -79,6 +81,7 @@ The system also generates:
 ### Configuration
 - Set API endpoint and environment variables in a `.env` file or config section
 - Ensure PHP mail and TCPDF dependencies are available
+- Configure administrator-contact verification using the [reCAPTCHA setup guide](docs/contact-admin-recaptcha.md). Its private JSON belongs outside the web root and Git; the tracked example contains placeholders only.
 
 ### Run
 - `npm start` (if front-end dev server is configured)

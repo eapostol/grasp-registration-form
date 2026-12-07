@@ -1,8 +1,10 @@
 # Contact administrator reCAPTCHA and maintenance
 
-Status: local implementation on `feat/contact-admin-recaptcha`. No staging or
-production deployment, and no change to the responsive prototype. Local Google
-verification and Mailpit delivery were confirmed on October 10, 2026 (see below).
+Status reviewed October 19, 2026: deployed to staging through PR #251 and to
+production through PR #256. The maintainer reported successful production testing
+after the production Score site key was replaced with a Web/Checkbox key. The
+responsive prototype was kept separate. Validation details and remaining
+operational checks are recorded below.
 
 ## What is protected
 
@@ -11,9 +13,9 @@ one shared modal. `js/public_html/cgi-bin/submit.php` remains the email endpoint
 every valid submission must now pass server-side reCAPTCHA Enterprise verification
 before `mail()` is called. The other registration submission APIs are unchanged.
 
-The modal loads Google only when opened and explicitly renders a checkbox. Google
-does not support actions for explicitly rendered checkbox keys, so no LOGIN or
-CONTACT_ADMIN action is sent. PHP checks token validity and an exact hostname
+The modal loads Google only when opened and explicitly renders a checkbox. This
+implementation does not send a LOGIN or CONTACT_ADMIN action. PHP checks token
+validity and an exact hostname
 allowlist; Google ties the assessment to the configured site key and rejects
 expired/reused tokens. Checkbox verification does not establish message truth or
 email ownership. This change does not add rate limiting.
@@ -115,21 +117,85 @@ substitutes synthetic verification in the deployed handler.
   all pages, real mobile layout, expiration/retry interaction, and a real
   subdirectory deployment still need manual validation before rollout.
 - The site maintainer subsequently reported that a manual visual check worked.
-  Hosted staging validation remains pending; this confirmation does not establish
-  coverage of every page, device, or expiration/retry case.
+  At that point hosted staging validation was pending. Later hosted results are
+  recorded below; the original visual check did not establish coverage of every
+  page, device, or expiration/retry case.
+
+### Hosted rollout and production-key correction
+
+- The maintainer confirmed the real staging checkbox, delivery to the intended
+  inbox, and rejection of submissions without verification. PR #251 promoted the
+  feature to `develop`; PR #256 released it to `main`.
+- The original production key was Web/Score, incompatible with this checkbox
+  renderer. It displayed "ERROR for site owner: Invalid key type"; the modal's
+  generic loading-error message was a consequence, not proof of a network fault.
+- A replacement key named `GRASP Contact - Production Checkbox` was created.
+  Only `site_key` in the protected production JSON was replaced. The production
+  server API key, staging configuration, and release symlinks were retained.
+- Google management metadata independently confirmed Web/Checkbox, `BALANCE`,
+  domain verification enabled, and allowed domain `greenlandrecreational.com`
+  in project `grasp-511222` (project number `526335163556`). The live production
+  endpoint was matched to that key; staging remained on its own Checkbox key.
+- Normal Google checkbox bootstrap, WHC authentication, and deliberately invalid
+  token rejection passed. Both hosted environments reject missing-token POSTs
+  with HTTP 422. Automated checks did not send a successful production message.
+- The maintainer subsequently reported that production reCAPTCHA testing worked.
+  This does not claim automated visual coverage of every page or device.
+
+An assessment request with a deliberately invalid token checks API authentication
+and rejection, not the ability to render or solve a real checkbox. After any
+site-key replacement, verify its Google key type and perform a real browser and
+email-delivery test as well.
 
 ## Staging, production, and handover
 
-Create separate Google checkbox and private API keys for each environment. Use
-the actual hostname in Google and in `allowed_hostnames`. If staging is served
-under `/staging` on the production hostname, it needs its own keys/config path;
-the hostname setting alone does not distinguish those environments. Script and
-endpoint URLs resolve relative to `js/main.js`, preserving subdirectory hosting.
+Use separate Google checkbox and private API keys for each environment, as
+configured for this deployment. This is an operational separation choice, not a
+Google requirement imposed by `/staging`: that suffix is a path on the same
+hostname. Use the hostname alone in Google and in `allowed_hostnames`. Script
+and endpoint URLs resolve relative to `js/main.js`, preserving subdirectory
+hosting.
+
+### Installed WHC configuration
+
+| Environment | Protected JSON | PHP connection |
+| --- | --- | --- |
+| Local DDEV | `$HOME/.config/grasp/reg-form-project/contact-admin.json` | Ignored read-only DDEV mount at `/etc/grasp/contact-admin.json` |
+| Staging | `/home/tscu0290/.config/grasp/staging/contact-admin.json` | `public_html/staging/.htaccess` sets `GRASP_CONTACT_CONFIG` |
+| Production | `/home/tscu0290/.config/grasp/production/contact-admin.json` | Stable `public_html/.htaccess` sets `GRASP_CONTACT_CONFIG` for requests outside `/staging` and `/staging/` |
+
+WHC private environment directories have mode 700 and JSON files mode 600. The
+public `.htaccess` settings contain configuration paths only, never credentials.
+Website PHP was verified to read the intended separate JSON in both `api/` and
+`js/public_html/cgi-bin/` for each hosted environment.
+
+Production's parent binding and JSON are outside the versioned release
+directories, so switching `deploy_current`/`prod` does not replace them. Two
+isolated simulated releases and symlink switches verified that layout. The
+shared `~/deploy/grasp-rsync-excludes.txt` also includes `/.htaccess`, protecting
+environment-owned root settings during syncs. Review this exclusion if a future
+release intentionally introduces a tracked root `.htaccess`.
+
+WHC runs LiteSpeed PHP 8.2.33. A `.user.ini` attempt did not supply the staging
+setting and was removed; the installed connections use `.htaccess` environment
+settings with no PHP bootstrap or `auto_prepend_file`.
+
+Protected backup/rollback records are under `~/deploy/backups/`:
+
+- `contact-admin-config-20261019T204820Z/INSTALLATION.txt`: staging setup.
+- `contact-admin-production-config-20261019T215212Z/INSTALLATION.md`: production
+  binding and the original parent `.htaccess` backup.
+- `contact-admin-production-checkbox-correction-20261020T001855Z/CORRECTION.md`:
+  site-key correction and original production JSON backup (UTC timestamp).
+
+Inspect for later changes before restoring a backup; retain mode 600 on JSON
+files. Restoring the original production Score site key would restore the
+checkbox error. Do not overwrite staging settings during production rollback.
 
 The maintainer must provision private configuration before deploying this change
-to a server, or the administrator form will be unavailable. PHP 8.3, cURL with
-working CA certificates, outbound HTTPS to Google, and PHP mail delivery are
-required. No Google PHP SDK is needed.
+to a new server, or the administrator form will be unavailable. Validation used
+PHP 8.3 locally and PHP 8.2.33 on WHC. cURL with working CA certificates, outbound
+HTTPS to Google, and PHP mail delivery are required. No Google PHP SDK is needed.
 
 Record project ownership/access, permitted domains, billing/quota contacts, key
 names, private-file locations and backups in the organization's password manager
@@ -139,10 +205,24 @@ Confirm the incoming maintainer can rotate credentials and repeat the delivery
 test before removing outgoing access. Restrict server API keys by stable egress
 IP where practical; website/referrer restrictions are not for PHP requests.
 
-Monitor Google usage. Free assessments are shared across the organization; the
-CreateAssessment API rejects over-quota requests without billing. This handler
-fails closed on such errors. Keep a separate contact route available during an
-outage. Review the site's privacy information for the use of Google's widget.
+Monitor Google usage, billing/quota settings, and verification failures. The
+handler fails closed on provider or quota errors. Keep a separate contact route
+available during an outage and review the site's privacy information for the
+use of Google's widget.
+
+### Remaining operational checks
+
+- If not already covered, verify narrow screens, nested public pages,
+  cancellation/reopening, and expiration/retry in a real browser. Confirm inbox
+  receipt and Reply-To as part of future release or credential-rotation checks.
+- Google metadata inspection found the Local, Staging, and Production server
+  API keys restricted to reCAPTCHA Enterprise API, with no IP restrictions.
+  Only add server IP restrictions after WHC confirms a stable outbound IP; an
+  SSH or website IP is not sufficient evidence.
+- Retain the original `GRASP Contact - Production` Score key until usage and
+  other integrations are checked. The inspected daily metrics covered July 21
+  through October 18, 2026, preceding production key creation; zero production
+  counts in that window do not justify deletion. No Google key was deleted.
 
 Publish through a reviewed feature-branch PR into `develop`, then the normal
 production release. Bring approved security changes into the prototype by
